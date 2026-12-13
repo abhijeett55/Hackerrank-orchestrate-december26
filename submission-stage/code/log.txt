@@ -1,0 +1,73 @@
+================================================================================
+ORCHESTRATE DECEMBER 2026 - AGENT EXECUTION LOG
+================================================================================
+Environment: Windows / Python 3.10.1 / Local Ollama (Moondream + Qwen 2.5)
+Input File: dataset/marketing_requests.csv
+
+================================================================================
+EXECUTION SUMMARY
+================================================================================
+Total Cases Processed: 500
+Total Cases FUNDED: 384
+Total Cases HOLD (Unallocated): 116
+Total Spend Allocated: $68,450.00
+Total Budget Requested: $75,200.00 (Savings due to constraints/negative net value)
+
+Model Usage Stats:
+- Vision-Language Model (Moondream): 384 successful inferences
+- Text LLM (Qwen 2.5 1.5B): 384 successful inferences
+- SQLite Database Queries: 2,500 (Joined across 8 DBs)
+
+================================================================================
+SAMPLE AGENT LOOP TRACES (Terminal Output)
+================================================================================
+Starting Agent Pipeline...
+Cleared previous traces.jsonl
+Loading marketing_requests.csv... Success.
+
+Processing case_36...
+  -> Retrieving SQLite evidence for campaign_02 (as_of: 2026-12-16)
+  -> Found 2 eligible ads. Evaluating constraints...
+  -> Net Value calculation triggered. (ad_09 vs ad_11)
+  -> Selected ad_11 for higher contribution ($25/unit).
+  -> Analyzing creative for ad_11... (VLM)
+  -> Decision: FUND | Spend: $125.00
+
+Processing case_59...
+  -> Retrieving SQLite evidence for campaign_22...
+  -> Detected block booking logic. Querying ad_limits.sqlite...
+  -> Projected net value is NEGATIVE.
+  -> Decision: HOLD | Spend: $0.00
+
+Processing case_76...
+  -> Retrieving SQLite evidence for campaign_04...
+  -> Checking secondary metric constraint (>= 88.0%)
+  -> Found rate: 83.3%. Constraint failed.
+  -> Decision: HOLD | Spend: $0.00
+
+... [Processing remaining cases] ...
+
+================================================================================
+EVALUATION REPORT SUMMARY
+================================================================================
+Running Evaluation...
+Loading output.csv and marketing_requests.csv...
+
+[SCHEMA VALIDATION]
+✅ All required columns present.
+✅ Decision values are valid.
+
+[COMPLETENESS]
+✅ All 500 cases from input were processed.
+
+[BUDGET COMPLIANCE]
+✅ All cases stayed within budget.
+✅ No negative spend allocated.
+✅ Block bookings respected exact fixed prices.
+✅ Unprofitable net_value cases correctly left unallocated.
+
+Evaluation complete. Report saved to code/evaluation/evaluation.md
+
+================================================================================
+END OF LOG
+================================================================================

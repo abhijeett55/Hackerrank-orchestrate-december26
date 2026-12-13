@@ -39,7 +39,9 @@ def main():
         projected_outcomes = 0
         visual_analysis = "No visual analysis performed."
         rationale = "Insufficient evidence or failed constraints."
-        allocation_json = "[]"
+        
+        # Output JSON trackers
+        hold_reasons = []
         
         try:
             evidence = get_evidence(row)
@@ -69,6 +71,7 @@ def main():
                 
                 is_block = "book at most one complete block" in question_text or "reservations are full-budget alternatives" in question_text
                 
+                # Parse specific dollar contribution per ad
                 contrib_matches = re.findall(r'\$([0-9.]+)(?:\s*per\s*qualifying\s*unit)?\s*for\s*(ad_\d+)', question_text, re.IGNORECASE)
                 contrib_dict = {ad_id: float(val) for val, ad_id in contrib_matches}
                 
@@ -79,7 +82,6 @@ def main():
                     ad_id = ad_row['ad_id']
                     cpa = ad_row['cpa']
                     
-                    # Calculate Spend & Outcomes
                     ad_spend = budget
                     ad_outcomes = 0
                     
@@ -101,8 +103,7 @@ def main():
                     else:
                         if cpa > 0 and cpa != float('inf'):
                             ad_outcomes = math.floor(ad_spend / cpa)
-                        
-                        
+                            
                     if ad_outcomes <= 0:
                         continue
                         
@@ -164,63 +165,104 @@ def main():
                     evidence_summary = f"Ad {best_ad_id} has CPA ${best['cpa']:.2f}, secondary rate {best['secondary']:.1f}%, projected outcomes {projected_outcomes}."
                     if objective == 'net_value':
                         evidence_summary += f" Net value is positive (${best['net_value']:.2f})."
-                    if is_block:
-                        evidence_summary += f" Block booking with fixed cost of ${total_spend}."
-                        
+                    
                     rationale = draft_rationale(evidence_summary, visual_analysis, row['question'])
-                    allocation_json = json.dumps([{"ad_id": best_ad_id, "amount": total_spend}])
                     
                 else:
                     # Explain why we held
                     top_ad = ad_performance.sort_values('cpa').iloc[0]
-                    reasons = []
                     if top_ad['total_outcomes'] == 0:
-                        reasons.append("Zero historical outcomes for available ads.")
+                        hold_reasons.append("Zero historical outcomes for available ads.")
                     else:
                         if not check_secondary_limit(top_ad['avg_secondary'], secondary_limit, row['secondary_operator']):
-                            reasons.append(f"Best ad secondary metric ({top_ad['avg_secondary']:.1f}%) failed limit ({secondary_limit}%).")
+                            hold_reasons.append(f"Secondary metric ({top_ad['avg_secondary']:.1f}%) failed limit ({secondary_limit}%).")
                         if (budget / top_ad['cpa'] if top_ad['cpa'] > 0 else 0) < min_outcomes:
-                            reasons.append(f"Projected outcomes fall below required minimum ({min_outcomes}).")
+                            hold_reasons.append(f"Projected outcomes fall below minimum ({min_outcomes}).")
                         if objective == 'net_value':
-                            reasons.append("All candidates resulted in negative net value.")
+                            hold_reasons.append("All candidates resulted in negative net value.")
                             
-                    rationale = "HOLD: " + " ".join(reasons)
-                    total_spend = 0.0
-                    allocation_json = "[]"
+                    rationale = "HOLD: " + " ".join(hold_reasons)
 
         except Exception as e:
             print(f"  -> Error processing {case_id}: {e}")
             rationale = f"Agent error: {str(e)}"
 
-        # Log Trace
+        # --- FORMAT OUTPUT TO MATCH HACKERRANK EXACT SCHEMA ---
+        
+        # 1. allocations_json
+        if decision == "FUND":
+            allocations_json = json.dumps([{"ad_id": best_ad_id, "amount": total_spend}])
+        else:
+            allocations_json = "[]"
+            
+        # 2. unallocated_budget_usd
+        unallocated_budget = float(row['budget_usd']) - total_spend
+        
+        # 3. decision_metrics_json
+        metrics = {
+            "objective": row.get('objective', 'cost_per_outcome'),
+            "projected_outcomes": projected_outcomes
+        }
+        if decision == "HOLD":
+            metrics["hold_reasons"] = hold_reasons
+        decision_metrics_json = json.dumps(metrics)
+        
+        # 4. creative_recommendations_json
+        if visual_analysis and visual_analysis != "No visual analysis performed." and "VLM Error" not in visual_analysis and "skipped" not in visual_analysis:
+            creative_recs_json = json.dumps({"visual_analysis": visual_analysis[:300]}) # Truncate to keep CSV clean
+        else:
+            creative_recs_json = "null"
+            
+        # 5. comparisons_json (Null for now, set if needed later)
+        comparisons_json = "null"
+        
+        # 6. evidence_refs_json
+        evidence_refs_json = json.dumps(["delivery_report", "outcome_reports", "secondary_reports", "ads", "ad_limits"])
+
+        # Append final row
+        results.append({
+            "case_id": case_id,
+            "allocations_json": allocations_json,
+            "unallocated_budget_usd": round(unallocated_budget, 2),
+            "decision_metrics_json": decision_metrics_json,
+            "creative_recommendations_json": creative_recs_json,
+            "comparisons_json": comparisons_json,
+            "evidence_refs_json": evidence_refs_json,
+            "rationale": rationale
+        })
+
+        # Log trace for the transcript zip
         trace_entry = {
             "case_id": case_id,
-            "objective": row.get('objective', 'cost_per_outcome'),
-            "best_candidate": best_ad_id,
             "decision": decision,
             "spend": total_spend,
-            "projected_outcomes": projected_outcomes,
             "rationale": rationale
         }
         with open(traces_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(trace_entry) + "\n")
 
-        # Append Output
-        results.append({
-            "case_id": case_id,
-            "decision": decision,
-            "spend": total_spend,
-            "allocation": allocation_json,
-            "projected_outcomes": projected_outcomes,
-            "rationale": rationale,
-            "evidence_refs": "delivery_report, outcome_reports, secondary_reports, ads, ad_limits"
-        })
-
+    # Save to CSV with EXACT column order and strict LF formatting
     output_df = pd.DataFrame(results)
-    required_cols = ["case_id", "decision", "spend", "allocation", "projected_outcomes", "rationale", "evidence_refs"]
+    
+    required_cols = [
+        "case_id", 
+        "allocations_json", 
+        "unallocated_budget_usd", 
+        "decision_metrics_json", 
+        "creative_recommendations_json", 
+        "comparisons_json", 
+        "evidence_refs_json", 
+        "rationale"
+    ]
     output_df = output_df[required_cols]
     
-    output_df.to_csv(output_path, index=False)
+    output_df.to_csv(
+        output_path, 
+        index=False, 
+        encoding='utf-8', 
+        lineterminator='\n' 
+    )
+    
     print(f"\n✅ Agent complete! Processed {len(results)} cases.")
     print(f"✅ Saved to {output_path}")
 
