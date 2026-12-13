@@ -1,0 +1,61 @@
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and execution traces
+*.log
+*.tmp
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# Build and distribution
+build/
+dist/
+*.egg-info/
+
+# Dataset and database files
+dataset/
+*.sqlite
+*.sqlite3
+*.db
+
+venv/
+
+# Generated outputs and submissions
+output.csv
+traces.jsonl
+code_submission.zip
+chat_transcript.zip
+
+# Jupyter
+.ipynb_checkpoints/
